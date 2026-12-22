@@ -1,6 +1,6 @@
-import type { JobMessage, ScheduleKind, Task } from '@poc/contracts';
-import type { Broker, Queryable } from '@poc/core';
-import { chunk, nextRun } from '@poc/core';
+import type { OverlapPolicy, ScheduleKind, Task } from '@poc/contracts';
+import type { Queryable } from '@poc/core';
+import { nextRun } from '@poc/core';
 
 export interface DueSchedule {
   id: number;
@@ -9,6 +9,7 @@ export interface DueSchedule {
   timezone: string;
   fanout: number;
   task: Task;
+  overlap: OverlapPolicy;
   version: number;
   dueAt: number;
 }
@@ -25,7 +26,7 @@ export interface Advance {
   next: number | null;
 }
 
-const COLUMNS = `id, kind, expr, timezone, fanout, task, version`;
+const COLUMNS = `id, kind, expr, timezone, fanout, task, overlap, version`;
 const MS = (column: string) => `(extract(epoch FROM ${column}) * 1000)::float8`;
 export const ts = (param: string) => `to_timestamp(${param} / 1000.0)`;
 
@@ -78,23 +79,4 @@ export function computeAdvance(schedules: readonly DueSchedule[], now: number): 
     // 錯過的觸發不逐一補跑：從現在起算下一次
     next: nextRun(s, Math.max(now, s.dueAt), s.dueAt),
   }));
-}
-
-const PUBLISH_CHUNK = 1000;
-
-/** 展開 fanout 並寫入佇列，全部確認後才 resolve */
-export async function publishDue(broker: Broker, scope: string, schedules: readonly DueSchedule[]): Promise<number> {
-  const messages: JobMessage[] = [];
-  const dispatchedAt = Date.now();
-  for (const s of schedules) {
-    for (let seq = 0; seq < s.fanout; seq += 1) {
-      messages.push({ scope, scheduleId: s.id, scheduledFor: s.dueAt, seq, dispatchedAt, attempt: 1, task: s.task });
-    }
-  }
-  for (const part of chunk(messages, PUBLISH_CHUNK)) {
-    const at = Date.now();
-    for (const m of part) m.dispatchedAt = at;
-    await broker.publish(part);
-  }
-  return messages.length;
 }

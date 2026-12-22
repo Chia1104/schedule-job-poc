@@ -2,7 +2,8 @@ import type { ProcessConfig } from '@poc/contracts';
 import type { Broker, Pool } from '@poc/core';
 import { chunk, createRedis } from '@poc/core';
 import type { ChangedSchedule, DueSchedule } from './schedules.ts';
-import { advance, computeAdvance, listChanged, publishDue } from './schedules.ts';
+import { publishDue } from './publish.ts';
+import { advance, computeAdvance, listChanged } from './schedules.ts';
 import type { DispatchStrategy } from './types.ts';
 
 /** 認領後這麼久沒有完成，視為節點當機，其他節點可以重新認領 */
@@ -53,7 +54,7 @@ end`;
 
 export function createRedisZset(config: ProcessConfig, pool: Pool, broker: Broker): DispatchStrategy {
   const { scope, runId, pipeline } = config;
-  const { batchSize, tickMs } = pipeline.dispatcher;
+  const { batchSize, tickMs, misfireSec } = pipeline.dispatcher;
   const redis = createRedis('dispatcher');
   const keys = ['due', 'claimed', 'data', 'version'].map((k) => `poc:sched:${runId}:${k}`);
   let lastSync = 0;
@@ -80,7 +81,7 @@ export function createRedisZset(config: ProcessConfig, pool: Pool, broker: Broke
       for (let i = 0; i < reply.length; i += 2) {
         due.push({ ...(JSON.parse(reply[i + 1]!) as Omit<DueSchedule, 'dueAt'>), dueAt: Number(reply[i]) });
       }
-      const dispatched = await publishDue(broker, scope, due);
+      const dispatched = await publishDue(broker, pool, scope, due, misfireSec);
       const advances = computeAdvance(due, Date.now());
       // 先寫 Postgres 再放行 Redis：順序反過來的話，中途當機會讓兩邊時間永遠對不上
       await advance(pool, advances);

@@ -7,10 +7,8 @@ import type { Broker, BrokerOptions, Consumer, Handler } from './types.ts';
 /** pg-boss 允許的最短心跳 */
 const MIN_HEARTBEAT_SEC = 10;
 const FALLBACK_POLL_SEC = 2;
-/** 一次取件的筆數。整批完成才會取下一批，太大會被批次中最慢的 Job 拖住 */
-const BATCH_SIZE = 10;
 
-export function createPgBossBroker({ queueName, redeliverySec }: BrokerOptions): Broker {
+export function createPgBossBroker({ queueName, redeliverySec, fetchSize }: BrokerOptions): Broker {
   const checkSec = Math.max(1, Math.floor(redeliverySec / 4));
   const boss = new PgBoss({
     connectionString: env.databaseUrl,
@@ -58,9 +56,9 @@ export function createPgBossBroker({ queueName, redeliverySec }: BrokerOptions):
           },
           (jobs: Job<JobMessage>[]) => Promise.all(jobs.map((job) => settle(handler, job))),
         );
-      const lanes = Math.floor(concurrency / BATCH_SIZE);
-      const rest = concurrency % BATCH_SIZE;
-      if (lanes > 0) await work(BATCH_SIZE, lanes);
+      const lanes = Math.floor(concurrency / fetchSize);
+      const rest = concurrency % fetchSize;
+      if (lanes > 0) await work(fetchSize, lanes);
       if (rest > 0) await work(rest, 1);
       return { stop: () => boss.offWork(queueName, { wait: true }) };
     },

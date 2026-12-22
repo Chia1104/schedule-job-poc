@@ -19,6 +19,8 @@ export const dispatcherConfigSchema = z.object({
   batchSize: count(1, 5000).default(500),
   /** 只有 pg-lookahead 使用：提前多久把排程載入記憶體 */
   lookaheadMs: count(500, 60_000).default(5000),
+  /** 遲到超過這麼久就略過，不補跑；0 代表一律補跑一次 */
+  misfireSec: count(0, 3600).default(0),
 });
 
 export const queueConfigSchema = z.object({
@@ -27,6 +29,8 @@ export const queueConfigSchema = z.object({
   partitions: count(1, 128).default(24),
   /** Worker 失聯多久後，訊息會交給別人重做。RabbitMQ 靠斷線偵測，不使用此值 */
   redeliverySec: count(6, 600).default(30),
+  /** 只有 pg-boss 使用：一次取件的筆數，整批做完才取下一批 */
+  fetchSize: count(1, 100).default(10),
 });
 
 export const workerConfigSchema = z

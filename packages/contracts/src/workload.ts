@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const TASK_KINDS = ['io', 'cpu', 'mixed'] as const;
+export const TASK_KINDS = ['http', 'io', 'cpu', 'mixed'] as const;
 export const ARRIVAL_PATTERNS = ['burst', 'steady', 'steady-burst'] as const;
 export const CHAOS_KINDS = ['none', 'kill-worker', 'kill-dispatcher'] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
@@ -14,6 +14,10 @@ export const taskSchema = z.object({
   jitter: z.number().min(0).max(1).default(0.2),
   failureRate: z.number().min(0).max(1).default(0),
   maxAttempts: z.number().int().min(1).max(10).default(3),
+  /** 失敗後隔多久再試；0 代表立刻重新排入佇列 */
+  retryDelaySec: z.number().int().min(0).max(3600).default(0),
+  /** http：等待回應的上限，超過視為失敗 */
+  timeoutMs: z.number().int().min(100).max(300_000).default(60_000),
 });
 export type Task = z.infer<typeof taskSchema>;
 

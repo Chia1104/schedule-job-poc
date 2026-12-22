@@ -14,6 +14,7 @@ const job = (seq: number): JobMessage => ({
   dispatchedAt: 0,
   attempt: 1,
   task: taskSchema.parse({}),
+  tracked: false,
 });
 const jobs = (n: number) => Array.from({ length: n }, (_, i) => job(i));
 
@@ -27,7 +28,7 @@ describe.each(QUEUE_KINDS)('%s 佇列', (kind) => {
   let broker: Broker;
   beforeAll(async () => {
     const pipeline = defaultPipeline();
-    pipeline.queue = { kind, partitions: 4, redeliverySec: 6 };
+    pipeline.queue = { kind, partitions: 4, redeliverySec: 6, fetchSize: 10 };
     broker = await createBroker({ queueName: `test-${randomUUID()}`, pipeline });
     await broker.setup();
   });

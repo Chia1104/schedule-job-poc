@@ -20,8 +20,12 @@ export function TaskFields({ task, onChange }: { task: Task; onChange: (task: Ta
     <>
       <SelectField label="工作類型" value={task.kind} options={TASK_LABEL} onChange={(kind) => set({ kind })} />
       <NumberField label="執行時間" unit="ms" value={task.durationMs} min={0} max={60_000} onChange={(durationMs) => set({ durationMs })} />
+      {task.kind === 'http' && (
+        <NumberField label="HTTP 逾時" unit="ms" value={task.timeoutMs} min={100} max={300_000} onChange={(timeoutMs) => set({ timeoutMs })} />
+      )}
       <NumberField label="失敗率" unit="%" value={Math.round(task.failureRate * 100)} min={0} max={100} onChange={(v) => set({ failureRate: v / 100 })} />
       <NumberField label="最多嘗試" unit="次" value={task.maxAttempts} min={1} max={10} onChange={(maxAttempts) => set({ maxAttempts })} />
+      <NumberField label="重試間隔" unit="秒" value={task.retryDelaySec} min={0} max={3600} onChange={(retryDelaySec) => set({ retryDelaySec })} />
     </>
   );
 }

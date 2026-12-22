@@ -49,6 +49,7 @@ export function PipelineEditor({ choice, onChoice, params, onParams, multiple, d
       >
         <NumberField label="節點數" value={dispatcher.replicas} min={1} max={6} onChange={(replicas) => setDispatcher({ replicas })} />
         <NumberField label="每批排程數" value={dispatcher.batchSize} min={1} max={5000} onChange={(batchSize) => setDispatcher({ batchSize })} />
+        <NumberField label="遲到多久略過" unit="秒" value={dispatcher.misfireSec} min={0} max={3600} onChange={(misfireSec) => setDispatcher({ misfireSec })} />
         {choice.strategies.some((s) => s !== 'pg-lookahead') && (
           <NumberField label="掃描間隔" unit="ms" value={dispatcher.tickMs} min={5} max={60_000} onChange={(tickMs) => setDispatcher({ tickMs })} />
         )}
@@ -68,6 +69,9 @@ export function PipelineEditor({ choice, onChoice, params, onParams, multiple, d
       >
         {choice.queues.includes('kafka') && (
           <NumberField label="Kafka 分區數" value={queue.partitions} min={1} max={128} onChange={(partitions) => setQueue({ partitions })} />
+        )}
+        {choice.queues.includes('pg-boss') && (
+          <NumberField label="pg-boss 每次取件" value={queue.fetchSize} min={1} max={100} onChange={(fetchSize) => setQueue({ fetchSize })} />
         )}
         {choice.queues.some((q) => q !== 'rabbitmq') && (
           <NumberField label="失聯後重送" unit="秒" value={queue.redeliverySec} min={6} max={600} onChange={(redeliverySec) => setQueue({ redeliverySec })} />

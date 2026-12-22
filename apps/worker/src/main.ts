@@ -6,7 +6,7 @@ import { runTask } from './task.ts';
 await runChildProcess(async ({ config, ready }) => {
   const pool = createPool(2, 'poc-worker');
   const broker = await createBroker(config);
-  const record = createRecorder(pool, config.name);
+  const recorder = createRecorder(pool, config.name);
   let processed = 0;
   let inFlight = 0;
 
@@ -17,16 +17,17 @@ await runChildProcess(async ({ config, ready }) => {
       inFlight += 1;
       try {
         const startedAt = Date.now();
-        const succeeded = await runTask(message.task).then(
+        const succeeded = await runTask(message).then(
           () => true,
           () => false,
         );
         if (!succeeded && message.attempt < message.task.maxAttempts) {
-          await broker.publish([{ ...message, attempt: message.attempt + 1 }]);
+          if (message.task.retryDelaySec > 0) await recorder.defer(message);
+          else await broker.publish([{ ...message, attempt: message.attempt + 1 }]);
           return;
         }
         // 結果寫入成功後才確認訊息；寫入失敗會丟出例外，訊息交還佇列
-        await record({ message, status: succeeded ? 'succeeded' : 'dead', startedAt, finishedAt: Date.now() });
+        await recorder.record({ message, status: succeeded ? 'succeeded' : 'dead', startedAt, finishedAt: Date.now() });
         processed += 1;
       } finally {
         inFlight -= 1;

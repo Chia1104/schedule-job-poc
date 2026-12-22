@@ -1,4 +1,4 @@
-import type { RunStatus, Task, Workload } from '@poc/contracts';
+import type { OverlapPolicy, RunStatus, Task, Workload } from '@poc/contracts';
 
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 export const int = (n: number) => integer.format(n);
@@ -25,11 +25,13 @@ export const STATUS_LABEL: Record<RunStatus, string> = {
   failed: '失敗',
 };
 
-export const TASK_LABEL: Record<Task['kind'], string> = { io: 'I/O 等待', cpu: 'CPU 運算', mixed: '混合' };
+export const TASK_LABEL: Record<Task['kind'], string> = { http: 'HTTP 呼叫', io: 'I/O 等待', cpu: 'CPU 運算', mixed: '混合' };
+export const OVERLAP_LABEL: Record<OverlapPolicy, string> = { allow: '同時執行', queue: '排隊，最多一筆', skip: '跳過' };
 
 export function describeTask(task: Task): string {
   const failure = task.failureRate > 0 ? `，失敗率 ${int(task.failureRate * 100)}%` : '';
-  return `${TASK_LABEL[task.kind]} ${task.durationMs} ms${failure}`;
+  const retry = task.retryDelaySec > 0 ? `，隔 ${int(task.retryDelaySec)} 秒重試` : '';
+  return `${TASK_LABEL[task.kind]} ${task.durationMs} ms${failure}${retry}`;
 }
 
 export function describeWorkload(w: Workload): string {

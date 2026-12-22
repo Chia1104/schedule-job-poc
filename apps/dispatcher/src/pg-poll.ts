@@ -1,6 +1,7 @@
 import type { ProcessConfig } from '@poc/contracts';
 import type { Broker, Pool } from '@poc/core';
-import { advance, claimDue, computeAdvance, publishDue } from './schedules.ts';
+import { publishDue } from './publish.ts';
+import { advance, claimDue, computeAdvance } from './schedules.ts';
 import type { DispatchStrategy } from './types.ts';
 
 /**
@@ -8,7 +9,7 @@ import type { DispatchStrategy } from './types.ts';
  * 中途當機時交易回滾，下個節點會重送同一批，寧可重複也不遺失。
  */
 export function createPgPoll({ scope, pipeline }: ProcessConfig, pool: Pool, broker: Broker): DispatchStrategy {
-  const { batchSize, tickMs } = pipeline.dispatcher;
+  const { batchSize, tickMs, misfireSec } = pipeline.dispatcher;
   return {
     async init() {},
     isActive: () => true,
@@ -19,7 +20,7 @@ export function createPgPoll({ scope, pipeline }: ProcessConfig, pool: Pool, bro
         const due = await claimDue(client, scope, Date.now(), batchSize);
         let dispatched = 0;
         if (due.length > 0) {
-          dispatched = await publishDue(broker, scope, due);
+          dispatched = await publishDue(broker, client, scope, due, misfireSec);
           await advance(client, computeAdvance(due, Date.now()));
         }
         await client.query('COMMIT');

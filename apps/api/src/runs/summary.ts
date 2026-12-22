@@ -38,7 +38,7 @@ export async function buildSummary(
   },
 ): Promise<RunSummary> {
   const { scope, since, expected, usage, pgTransactions, timeline } = options;
-  const filter = `scope = $1 AND finished_at >= to_timestamp($2::float8 / 1000.0)`;
+  const filter = `scope = $1 AND status <> 'skipped' AND finished_at >= to_timestamp($2::float8 / 1000.0)`;
   const { rows } = await pool.query<StatsRow>(
     `SELECT count(*) AS completed,
             count(*) FILTER (WHERE status = 'dead') AS dead,

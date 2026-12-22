@@ -1,7 +1,8 @@
 import type { ProcessConfig } from '@poc/contracts';
 import type { Broker, Pool, PoolClient } from '@poc/core';
 import { DueBuffer } from './due-buffer.ts';
-import { advance, computeAdvance, listChanged, listWindow, publishDue } from './schedules.ts';
+import { publishDue } from './publish.ts';
+import { advance, computeAdvance, listChanged, listWindow } from './schedules.ts';
 import type { DispatchStrategy } from './types.ts';
 
 const STANDBY_RETRY_MS = 500;
@@ -14,7 +15,7 @@ const SYNC_OVERLAP_MS = 2000;
  */
 export function createPgLookahead(config: ProcessConfig, pool: Pool, broker: Broker): DispatchStrategy {
   const { scope, runId, pipeline } = config;
-  const { batchSize, lookaheadMs } = pipeline.dispatcher;
+  const { batchSize, lookaheadMs, misfireSec } = pipeline.dispatcher;
   const refreshMs = Math.min(MAX_REFRESH_MS, lookaheadMs / 2);
   const buffer = new DueBuffer();
   let lockClient: PoolClient | null = null;
@@ -67,7 +68,7 @@ export function createPgLookahead(config: ProcessConfig, pool: Pool, broker: Bro
         const untilDue = (buffer.peek() ?? Infinity) - now;
         return { dispatched: 0, waitMs: Math.max(1, Math.min(untilRefresh, untilDue)) };
       }
-      const dispatched = await publishDue(broker, scope, due);
+      const dispatched = await publishDue(broker, pool, scope, due, misfireSec);
       const advances = computeAdvance(due, Date.now());
       advances.forEach((a, i) => {
         if (a.next !== null && a.next <= horizon) buffer.insert({ ...due[i]!, dueAt: a.next });

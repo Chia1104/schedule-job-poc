@@ -1,5 +1,5 @@
 import type { PipelineConfig, Run } from '@poc/contracts';
-import { ACTIVE_STATUSES, QUEUE_LABEL, SCALING_LABEL, STRATEGY_LABEL, defaultPipeline } from '@poc/contracts';
+import { ACTIVE_STATUSES, QUEUE_LABEL, SCALING_LABEL, STRATEGY_LABEL, defaultPipeline, pipelineConfigSchema } from '@poc/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../lib/api.ts';
@@ -29,7 +29,7 @@ export function LivePanel() {
 
 function LoadedPanel({ run }: { run: Run | null }) {
   const queryClient = useQueryClient();
-  const [params, setParams] = useState<PipelineConfig>(() => run?.pipeline ?? defaultPipeline());
+  const [params, setParams] = useState<PipelineConfig>(() => (run ? pipelineConfigSchema.parse(run.pipeline) : defaultPipeline()));
   const choice: PipelineChoice = {
     strategies: [params.dispatcher.strategy], queues: [params.queue.kind], scalings: [params.workers.scaling],
   };

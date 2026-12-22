@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS schedules (
   updated_at   timestamptz NOT NULL,
   deleted_at   timestamptz
 );
+ALTER TABLE schedules ADD COLUMN IF NOT EXISTS overlap text NOT NULL DEFAULT 'allow';
 CREATE INDEX IF NOT EXISTS schedules_due ON schedules (scope, next_run_at) WHERE enabled AND next_run_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS schedules_changed ON schedules (scope, updated_at);
 
@@ -50,6 +51,21 @@ CREATE TABLE IF NOT EXISTS executions (
   PRIMARY KEY (scope, schedule_id, scheduled_for, seq)
 );
 CREATE INDEX IF NOT EXISTS executions_recent ON executions (scope, finished_at);
+
+-- 需要追蹤的 Job：設定了排隊或跳過、等待重試，或手動執行。完成後刪除。
+-- 狀態都在這裡，佇列只負責傳遞，所以任何一種佇列都能用同一套規則。
+CREATE TABLE IF NOT EXISTS open_jobs (
+  scope         text        NOT NULL,
+  schedule_id   bigint      NOT NULL,
+  scheduled_for timestamptz NOT NULL,
+  seq           int         NOT NULL,
+  state         text        NOT NULL CHECK (state IN ('active', 'waiting', 'retry')),
+  attempt       int         NOT NULL,
+  run_at        timestamptz,
+  task          jsonb       NOT NULL,
+  PRIMARY KEY (scope, schedule_id, scheduled_for, seq)
+);
+CREATE INDEX IF NOT EXISTS open_jobs_pending ON open_jobs (scope, state, run_at) WHERE state <> 'active';
 
 CREATE TABLE IF NOT EXISTS queue_messages (
   id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

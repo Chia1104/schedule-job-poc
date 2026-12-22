@@ -14,6 +14,7 @@
     "test": "turbo run test",
     "test:integration": "turbo run test:integration",
     "bench": "node scripts/bench.ts",
+    "verify": "node scripts/verify.ts",
     "k8s:setup": "kubectl --context ${KUBE_CONTEXT:-orbstack} apply --server-side -f https://github.com/kedacore/keda/releases/download/v2.19.0/keda-2.19.0.yaml && docker build -t schedule-poc:local -f infra/k8s/Dockerfile .",
     "k8s:bench": "node scripts/k8s-bench.ts"
   },

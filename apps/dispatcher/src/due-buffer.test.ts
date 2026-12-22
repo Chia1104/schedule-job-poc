@@ -4,7 +4,7 @@ import { DueBuffer } from './due-buffer.ts';
 import type { DueSchedule } from './schedules.ts';
 
 const at = (id: number, dueAt: number, version = 1): DueSchedule => ({
-  id, dueAt, version, kind: 'cron', expr: '* * * * *', timezone: 'UTC', fanout: 1, task: taskSchema.parse({}),
+  id, dueAt, version, kind: 'cron', expr: '* * * * *', timezone: 'UTC', fanout: 1, overlap: 'allow', task: taskSchema.parse({}),
 });
 const ids = (items: DueSchedule[]) => items.map((i) => i.id);
 

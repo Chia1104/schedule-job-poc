@@ -88,6 +88,7 @@ export class RunnerService implements OnApplicationBootstrap, BeforeApplicationS
     const { run, supervisor } = active;
     try {
       run.status = 'preparing';
+      await this.repository.dropActiveJobs(LIVE_SCOPE);
       await supervisor.startWorkers();
       await supervisor.startDispatchers();
       run.startedAt = Date.now();

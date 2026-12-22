@@ -26,4 +26,5 @@ export interface BrokerOptions {
   queueName: string;
   redeliverySec: number;
   partitions: number;
+  fetchSize: number;
 }

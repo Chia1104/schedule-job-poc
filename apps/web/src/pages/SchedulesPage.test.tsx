@@ -12,7 +12,7 @@ vi.mock('../lib/api.ts');
 
 const report: Schedule = {
   id: 1, version: 1, name: '每日對帳', kind: 'cron', expr: '0 0 * * *', timezone: 'Asia/Taipei', fanout: 5,
-  task: taskSchema.parse({}), enabled: true, nextRunAt: Date.UTC(2026, 0, 1), lastRunAt: null,
+  task: taskSchema.parse({}), overlap: 'allow', enabled: true, nextRunAt: Date.UTC(2026, 0, 1), lastRunAt: null,
 };
 let stored: Schedule[];
 

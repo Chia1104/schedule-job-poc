@@ -126,7 +126,13 @@ export class RunsRepository {
   async deleteWorkload(scope: string): Promise<void> {
     await this.pool.query('DELETE FROM schedules WHERE scope = $1', [scope]);
     await this.pool.query('DELETE FROM executions WHERE scope = $1', [scope]);
+    await this.pool.query('DELETE FROM open_jobs WHERE scope = $1', [scope]);
     await this.pool.query('DELETE FROM queue_messages WHERE queue = $1', [queueNameOf(scope)]);
+  }
+
+  /** 上次運轉停止時，已在佇列裡的 Job 隨佇列一起消失；等待重試與排隊中的不受影響，會繼續 */
+  async dropActiveJobs(scope: string): Promise<void> {
+    await this.pool.query(`DELETE FROM open_jobs WHERE scope = $1 AND state = 'active'`, [scope]);
   }
 
   /** 清掉前一輪留下的 dead tuples，讓每一輪的起點相同 */

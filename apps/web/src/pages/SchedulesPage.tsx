@@ -1,10 +1,10 @@
-import type { Schedule } from '@poc/contracts';
+import type { Execution, Schedule } from '@poc/contracts';
 import { ACTIVE_STATUSES, scheduleInputSchema } from '@poc/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LivePanel, useLiveRun } from '../components/LivePanel.tsx';
 import { ScheduleDialog } from '../components/ScheduleDialog.tsx';
 import { api } from '../lib/api.ts';
-import { dateTime, describeTask, duration, int, time } from '../lib/format.ts';
+import { OVERLAP_LABEL, dateTime, describeTask, duration, int, time } from '../lib/format.ts';
 import { Button } from '../ui/button.tsx';
 import { Switch } from '../ui/choices.tsx';
 import { ConfirmDelete } from '../ui/dialog.tsx';
@@ -14,6 +14,7 @@ import { SectionHead, TableBox } from '../ui/layout.tsx';
 const timingText = (s: Schedule) =>
   s.kind === 'cron' ? s.expr : s.kind === 'interval' ? `每 ${int(Number(s.expr))} 秒` : dateTime(Date.parse(s.expr));
 
+const RESULT_LABEL: Record<Execution['status'], string> = { succeeded: '成功', dead: '放棄', skipped: '已跳過' };
 const SUB = 'block text-xs font-normal text-muted';
 
 export function SchedulesPage() {
@@ -54,11 +55,14 @@ export function SchedulesPage() {
                   </td>
                   <td>{s.enabled && s.nextRunAt ? dateTime(s.nextRunAt) : '–'}</td>
                   <td className="text-right">{int(s.fanout)}</td>
-                  <td>{describeTask(s.task)}</td>
+                  <td>
+                    {describeTask(s.task)}
+                    {s.overlap !== 'allow' && <small className={SUB}>前次未完成：{OVERLAP_LABEL[s.overlap]}</small>}
+                  </td>
                   <td><Switch aria-label={`啟用 ${s.name}`} checked={s.enabled} onChange={(enabled) => toggle.mutate({ schedule: s, enabled })} /></td>
                   <td>
                     <div className="flex justify-end gap-4">
-                      <Button variant="link" aria-label={`立即執行 ${s.name}`} disabled={!s.enabled || !running} onClick={() => trigger.mutate(s)}>立即執行</Button>
+                      <Button variant="link" aria-label={`立即執行 ${s.name}`} disabled={!running} onClick={() => trigger.mutate(s)}>立即執行</Button>
                       <ScheduleDialog schedule={s} />
                       <ConfirmDelete
                         label="刪除"
@@ -100,10 +104,10 @@ function Executions({ running }: { running: boolean }) {
             <tr key={`${e.scheduleId}-${e.scheduledFor}-${e.seq}`} className="whitespace-nowrap">
               <th scope="row">{e.scheduleName ?? '已刪除'}{e.seq > 0 && <small className={SUB}>第 {int(e.seq + 1)} 個</small>}</th>
               <td>{time(e.scheduledFor)}</td>
-              <td className="text-right">{duration(e.dispatchedAt - e.scheduledFor)}</td>
-              <td className="text-right">{duration(e.startedAt - e.dispatchedAt)}</td>
-              <td className="text-right">{duration(e.finishedAt - e.startedAt)}</td>
-              <td>{e.status === 'succeeded' ? '成功' : '放棄'}{e.attempts > 1 && `，第 ${e.attempts} 次`}</td>
+              {[e.dispatchedAt - e.scheduledFor, e.startedAt - e.dispatchedAt, e.finishedAt - e.startedAt].map((ms, i) => (
+                <td key={i} className="text-right">{e.status === 'skipped' ? '–' : duration(ms)}</td>
+              ))}
+              <td>{RESULT_LABEL[e.status]}{e.attempts > 1 && `，第 ${e.attempts} 次`}</td>
               <td>{e.workerId}</td>
             </tr>
           ))}

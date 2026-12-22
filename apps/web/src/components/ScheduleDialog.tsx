@@ -6,7 +6,7 @@ import { Field, FieldLabel } from '@ui-sdk/react/field';
 import type { FormEvent } from 'react';
 import { useDeferredValue, useState } from 'react';
 import { api } from '../lib/api.ts';
-import { dateTime } from '../lib/format.ts';
+import { OVERLAP_LABEL, dateTime } from '../lib/format.ts';
 import { Button, buttonClass } from '../ui/button.tsx';
 import { Switch } from '../ui/choices.tsx';
 import { backdropClass, dialogTitleClass, panelClass } from '../ui/dialog.tsx';
@@ -24,7 +24,7 @@ const ZONES = ['Asia/Taipei', 'Asia/Tokyo', 'UTC', 'Europe/London', 'America/New
 const zoneOptions = (current: string) => Object.fromEntries([...new Set([current, ...ZONES])].map((z) => [z, z]));
 
 const blank = (): ScheduleInput => ({
-  name: '', kind: 'cron', expr: '*/10 * * * * *', timezone: 'Asia/Taipei', fanout: 1, enabled: true, task: taskSchema.parse({}),
+  name: '', kind: 'cron', expr: '*/10 * * * * *', timezone: 'Asia/Taipei', fanout: 1, overlap: 'allow', enabled: true, task: taskSchema.parse({}),
 });
 
 /** 日期欄位使用不帶時區的本地時間 */
@@ -138,6 +138,9 @@ function ScheduleForm({ schedule, onSaved }: { schedule?: Schedule; onSaved: () 
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] items-start gap-x-4 gap-y-3.5">
         <NumberField label="每次展開" unit="個 Job" value={input.fanout} min={1} max={10_000} onChange={(fanout) => set({ fanout })} hint="例如每個租戶各一個" />
+        {input.kind !== 'once' && (
+          <SelectField label="前次未完成" value={input.overlap} options={OVERLAP_LABEL} onChange={(overlap) => set({ overlap })} />
+        )}
         <TaskFields task={input.task} onChange={(task) => set({ task })} />
       </div>
       <Field className="flex items-center gap-2.5">

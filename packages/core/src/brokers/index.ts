@@ -13,8 +13,8 @@ const factories: Record<QueueKind, (options: BrokerOptions) => Promise<Broker>> 
 };
 
 export function createBroker({ queueName, pipeline }: Pick<ProcessConfig, 'queueName' | 'pipeline'>): Promise<Broker> {
-  const { kind, redeliverySec, partitions } = pipeline.queue;
-  return factories[kind]({ queueName, redeliverySec, partitions });
+  const { kind, ...options } = pipeline.queue;
+  return factories[kind]({ queueName, ...options });
 }
 
 export type { Broker, Consumer, Handler } from './types.ts';

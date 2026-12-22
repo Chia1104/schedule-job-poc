@@ -9,8 +9,10 @@ export function labelVariant({ dispatcher: d, queue: q, workers: w }: PipelineCo
   if (d.replicas !== base.dispatcher.replicas) tweaks.push(`派發×${d.replicas}`);
   if (d.tickMs !== base.dispatcher.tickMs && d.strategy !== 'pg-lookahead') tweaks.push(`掃描 ${d.tickMs}ms`);
   if (d.batchSize !== base.dispatcher.batchSize) tweaks.push(`批次 ${d.batchSize}`);
+  if (d.misfireSec !== base.dispatcher.misfireSec) tweaks.push(`遲到 ${d.misfireSec}s 略過`);
   if (d.lookaheadMs !== base.dispatcher.lookaheadMs && d.strategy === 'pg-lookahead') tweaks.push(`預載 ${d.lookaheadMs}ms`);
   if (q.partitions !== base.queue.partitions && q.kind === 'kafka') tweaks.push(`${q.partitions} 分區`);
+  if (q.fetchSize !== base.queue.fetchSize && q.kind === 'pg-boss') tweaks.push(`取件 ${q.fetchSize}`);
   if (q.redeliverySec !== base.queue.redeliverySec && q.kind !== 'rabbitmq') tweaks.push(`重送 ${q.redeliverySec}s`);
   if (w.scaling === 'fixed') tweaks.push(`${w.min} 個`);
   else if (w.min !== base.workers.min || w.max !== base.workers.max) tweaks.push(`${w.min}–${w.max} 個`);

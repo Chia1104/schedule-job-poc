@@ -9,6 +9,8 @@ export interface JobMessage {
   dispatchedAt: number;
   attempt: number;
   task: Task;
+  /** 在 open_jobs 有一筆進行中的紀錄，完成後要刪除 */
+  tracked: boolean;
 }
 
 /** 由 supervisor 透過環境變數交給子行程 */

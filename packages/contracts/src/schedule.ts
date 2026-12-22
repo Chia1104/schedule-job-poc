@@ -4,6 +4,10 @@ import { taskSchema } from './workload.ts';
 export const SCHEDULE_KINDS = ['cron', 'interval', 'once'] as const;
 export type ScheduleKind = (typeof SCHEDULE_KINDS)[number];
 
+/** 前次還沒結束（含等待重試）時，下一次到期要同時執行、排隊一筆，還是跳過 */
+export const OVERLAP_POLICIES = ['allow', 'queue', 'skip'] as const;
+export type OverlapPolicy = (typeof OVERLAP_POLICIES)[number];
+
 const isTimeZone = (tz: string) => {
   try {
     new Intl.DateTimeFormat('en', { timeZone: tz });
@@ -25,6 +29,7 @@ export const scheduleInputSchema = timingSchema.extend({
   name: z.string().trim().min(1, '請填寫名稱').max(80),
   fanout: z.number().int().min(1).max(10_000).default(1),
   task: taskSchema,
+  overlap: z.enum(OVERLAP_POLICIES).default('allow'),
   enabled: z.boolean().default(true),
 });
 export type ScheduleInput = z.infer<typeof scheduleInputSchema>;
@@ -46,7 +51,7 @@ export interface Execution {
   scheduleName: string | null;
   scheduledFor: number;
   seq: number;
-  status: 'succeeded' | 'dead';
+  status: 'succeeded' | 'dead' | 'skipped';
   attempts: number;
   deliveries: number;
   dispatchedAt: number;
