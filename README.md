@@ -157,9 +157,51 @@ RabbitMQ 靠斷線偵測，立即重送。其他佇列要等逾時，但只有�
 | Kafka | Event Hubs 的 Kafka 端點（Standard 以上） | 本專案用 KIP-848，官方文件沒有寫明支援，需實測 |
 | BullMQ、Redis Streams | Azure Managed Redis | 預設是叢集。BullMQ 的 prefix 要改成 `{…}` hash tag，淘汰政策要是 `noeviction` |
 | pg-boss、Postgres 佇列 | Azure Database for PostgreSQL | LISTEN/NOTIFY 要直連 5432，不能走 6432 的 PgBouncer transaction 模式 |
-| supervisor | Container Apps 或 AKS 上的 KEDA | Container Apps 每 30 秒才檢查一次佇列，本專案是 1 秒 |
+| supervisor | AKS 的 KEDA 附加元件 | 反應比本專案慢很多，見下方「在 Kubernetes 上驗證」 |
 
 Service Bus 模擬器最多 10 個連線，也不保存資料，只夠驗證功能。效能要用真的 namespace 測。
+
+## 在 Kubernetes 上驗證
+
+派發節點與 Worker 是真的 Pod，由真的 KEDA 擴縮；資料庫與佇列留在叢集外，對應 Azure 的託管服務。
+
+```bash
+pnpm k8s:setup           # 安裝 KEDA 2.19（與 AKS 1.36 的附加元件同版）並建置映像檔
+pnpm k8s:bench scale     # 約 1.5 分鐘
+pnpm k8s:bench disrupt   # 約 1.5 分鐘
+```
+
+預設使用 `orbstack` context，可用環境變數 `KUBE_CONTEXT`、`IMAGE`、`INFRA_HOST` 更換。
+
+### 整點突發
+
+2,000 個 Job 同時到期，每個等待 400 ms，最多 10 個 Worker。各跑兩次：
+
+| 設定 | RabbitMQ 清空 | pg-boss 清空 | 開始擴容 |
+|---|---|---|---|
+| 本專案的 supervisor（對照） | 5.2 s | | 約 1 s |
+| KEDA 預設，常駐 1 個 | 19.8–20.8 s | 22.1 s | 12–13 s |
+| 平時縮到 0 | 22.9–34.4 s | | 12–13 s |
+| 放寬 HPA 擴容速度 | 15.8–16.3 s | | 12 s |
+| **整點前用 cron trigger 預先擴容** | **4.5 s** | **5.0–5.1 s** | 已就緒 |
+
+- HPA 每 15 秒才同步一次，所以要等 12–13 秒才開始擴容，Pod 啟動只占 2–3 秒。KEDA 的 `pollingInterval` 只影響 0 到 1，調低它幫不上 1 到 N。
+- 預設每 15 秒最多翻倍或加 4 個 Pod，取較大者，所以 1 個 Worker 不會直接跳到 10 個。`behavior.scaleUp` 可以放寬。
+- 整點流量可以預期，同時掛佇列深度與 cron 兩個 trigger 效果最好。KEDA 會取兩者中較大的數量。
+
+### Pod 中斷
+
+| 情況 | RabbitMQ | pg-boss |
+|---|---|---|
+| 流量中縮容 6→1 | 無遺失、無重複 | 無遺失、無重複 |
+| 流量中滾動更新 | 最慢 0.9 s，無重複 | 最慢 0.9 s，無重複 |
+| `SIGKILL` 一個 Pod | 最慢 0.9 s | 最慢 12.6 s，偶有重複 |
+| 25 s 的 Job，寬限期 5 s，中途更新 | 47.5–47.8 s（中斷後重做） | 56.6–58.2 s（中斷後重做） |
+| 25 s 的 Job，寬限期 60 s，中途更新 | 29.6–30.2 s | 29.9–30.4 s |
+
+`terminationGracePeriodSeconds` 要大於最長的 Job（預設 30 秒），否則每次部署或縮容都會讓它從頭來過。
+
+本機測不到的：節點不足時開新 VM 的時間、從 ACR 拉映像檔的時間、跨節點網路延遲。
 
 ## 解讀時的限制
 

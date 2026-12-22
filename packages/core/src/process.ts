@@ -20,6 +20,8 @@ export async function runChildProcess(
   const raw = process.env.POC_CONFIG;
   if (!raw) throw new Error('缺少 POC_CONFIG，這個行程應由 API 啟動');
   const config = JSON.parse(raw) as ProcessConfig;
+  // 在 Kubernetes 裡所有 Pod 共用同一份設定，名稱改用 Pod 名稱
+  config.name = process.env.POD_NAME ?? config.name;
   const send = (message: ProcessMessage) =>
     new Promise<void>((resolve) => {
       if (!process.connected) return resolve();
