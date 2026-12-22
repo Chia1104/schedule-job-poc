@@ -44,7 +44,7 @@ describe.each(QUEUE_KINDS)('%s 佇列', (kind) => {
     let active = 0;
     let peak = 0;
     const consumer = await broker.consume({
-      concurrency: 10,
+      concurrency: 13,
       consumerName: 'c1',
       handler: async ({ seq }) => {
         const n = (deliveries.get(seq) ?? 0) + 1;
@@ -61,7 +61,7 @@ describe.each(QUEUE_KINDS)('%s 佇列', (kind) => {
     }, 15_000);
     await consumer.stop();
 
-    expect(peak).toBeLessThanOrEqual(10);
+    expect(peak).toBeLessThanOrEqual(13);
     expect(peak).toBeGreaterThan(1);
     await vi.waitFor(async () => expect(await broker.depth()).toBe(0), 5000);
   }, 40_000);

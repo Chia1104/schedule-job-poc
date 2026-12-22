@@ -21,7 +21,7 @@ pnpm dev          # 前端 http://127.0.0.1:5273，API http://127.0.0.1:4100
 pnpm bench --scenario=slow-io --queues=rabbitmq --scaling=queue-depth,cpu
 ```
 
-其他指令：`pnpm test`（單元測試）、`pnpm test:integration`（五種佇列對真實服務跑同一組測試）、`pnpm infra:down`（停止）、`pnpm infra:reset`（連資料一起刪除）。
+其他指令：`pnpm test`（單元測試）、`pnpm test:integration`（七種佇列對真實服務跑同一組測試）、`pnpm infra:down`（停止）、`pnpm infra:reset`（連資料一起刪除）。
 
 ## 架構
 
@@ -46,7 +46,16 @@ packages/contracts  前後端共用的 zod schema、預設值、情境
 
 ### 佇列層
 
-RabbitMQ、Kafka、Redis Streams、SQS（以 ElasticMQ 模擬）、Postgres 佇列（不加新元件的對照組）。全部實作 [`Broker`](packages/core/src/brokers/types.ts) 這個介面，要加新的佇列只需要再寫一個 adapter。
+RabbitMQ、Kafka、SQS（以 ElasticMQ 模擬），以及 Redis 和 Postgres 各兩種：
+
+| | 自己實作 | 現成的 Job 函式庫 |
+|---|---|---|
+| Redis | Redis Streams | BullMQ |
+| Postgres | Postgres 佇列（一張表加 `SKIP LOCKED`） | pg-boss |
+
+BullMQ 與 pg-boss 自己也有 cron 功能，這裡只用它們的佇列，排程仍由派發層負責，比較才有同樣的基準。
+
+全部實作 [`Broker`](packages/core/src/brokers/types.ts) 這個介面，要加新的佇列只需要再寫一個 adapter。
 
 ### 執行層
 
@@ -110,10 +119,19 @@ Job 都在等 I/O，CPU 很低，所以依 CPU 擴展從頭到尾沒有擴容。
 | RabbitMQ | 2.1 s | 7.7 s | 0.67 ms | 22,565 | 0 |
 | Redis Streams | 2.1 s | 7.4 s | 0.61 ms | 23,150 | 0 |
 | Postgres 佇列 | 2.2 s | 8.3 s | 0.88 ms | 59,772 | 0 |
+| BullMQ | 2.3 s | 8.6 s | 0.79 ms | 19,308 | 0 |
+| pg-boss | 2.7 s | 11.1 s | 0.93 ms | 22,797 | 0 |
 | SQS (ElasticMQ) | 2.3 s | 9.2 s | 1.88 ms | 16,128 | 0 |
 | Kafka | 3.2 s | 8.9 s | 0.61 ms | 20,462 | 約 20 |
 
 在這個規模，瓶頸是 Worker 的總並行數，不是佇列。Kafka 每次擴容多花約 1 秒搬移分區，量越大占比越小。Postgres 佇列的速度跟得上，但資料庫交易數約 2.6 倍。
+
+BullMQ 比直接用 Redis Streams 慢一成左右，換到內建的重試、延遲、優先序和自動續約。pg-boss 在 30,000 筆時最慢，但 Postgres 的 CPU 與自製佇列相近（16.5 s 對 15.4 s）。突發剛開始時 Postgres 的 2 核心用滿，派發 p99 拉長到 2.1 s；後段降到約 1.2 核心，推測是整批取件讓部分並行閒置。它也會保留完成紀錄（預設 7 天），資料表要預留空間。
+
+pg-boss 的兩個設定影響很大，導入時要留意：
+
+- **大型佇列開 `partition: true`**。所有佇列預設共用一張表，新建立的佇列還沒有統計資料，查詢計畫會掃過整個佇列。1 萬筆從 32 s 降到 6.2 s。
+- **批次取件（`batchSize: 10`）**。再從 6.2 s 降到 4.1 s，交易數剩約三分之一。代價是整批做完才取下一批，Job 時間差異大時並行會閒置，Worker 當機時重複的 Job 也較多。
 
 ### Worker 當機
 
@@ -124,9 +142,24 @@ Job 都在等 I/O，CPU 很低，所以依 CPU 擴展從頭到尾沒有擴容。
 | RabbitMQ | 2.3 s | 1 | 0 |
 | Redis Streams | 2.3 s | 0 | 0 |
 | Postgres 佇列 | 2.0 s | 0 | 0 |
+| BullMQ | 1.9 s | 0 | 0 |
+| pg-boss | 2.6 s | 8 | 0 |
 | Kafka | 13.0 s | 34 | 0 |
 
 RabbitMQ 靠斷線偵測，立即重送。其他佇列要等逾時，但只有當機 Worker 手上的約 20 個 Job 受影響。Kafka 不同：該 Worker 擁有的整個分區都停住，直到 session 逾時。
+
+## 部署到 Azure
+
+| 本專案 | Azure 對應 | 注意 |
+|---|---|---|
+| SQS | **Service Bus** 佇列，或較陽春的 Storage Queue | 需要新的 adapter |
+| RabbitMQ | 沒有第一方託管服務，自己架在 AKS 或改用 Service Bus | |
+| Kafka | Event Hubs 的 Kafka 端點（Standard 以上） | 本專案用 KIP-848，官方文件沒有寫明支援，需實測 |
+| BullMQ、Redis Streams | Azure Managed Redis | 預設是叢集。BullMQ 的 prefix 要改成 `{…}` hash tag，淘汰政策要是 `noeviction` |
+| pg-boss、Postgres 佇列 | Azure Database for PostgreSQL | LISTEN/NOTIFY 要直連 5432，不能走 6432 的 PgBouncer transaction 模式 |
+| supervisor | Container Apps 或 AKS 上的 KEDA | Container Apps 每 30 秒才檢查一次佇列，本專案是 1 秒 |
+
+Service Bus 模擬器最多 10 個連線，也不保存資料，只夠驗證功能。效能要用真的 namespace 測。
 
 ## 解讀時的限制
 
@@ -134,4 +167,4 @@ RabbitMQ 靠斷線偵測，立即重送。其他佇列要等逾時，但只有�
 - SQS 是 ElasticMQ 模擬的。批次與可見性逾時的行為相同，延遲、吞吐量與費用都不代表 AWS。
 - Worker 啟動約需數百毫秒。換成 Pod 通常是數秒到數十秒，擴容的空窗會更明顯，可以調高「最少 Worker」觀察差異。
 - Kafka 使用 4.x 的新版 consumer group 協定（KIP-848）。「失聯後重送」對應它的 session timeout。
-- Redis Streams、SQS、Postgres 佇列的重送時限不會自動延長，Job 的執行時間要短於「失聯後重送」，否則會重複執行。RabbitMQ 靠連線、Kafka 靠心跳判斷，不受此限。
+- Redis Streams、SQS、Postgres 佇列的重送時限不會自動延長，Job 的執行時間要短於「失聯後重送」，否則會重複執行。RabbitMQ 靠連線，Kafka、BullMQ、pg-boss 靠心跳或自動續約，不受此限。pg-boss 的心跳最短 10 秒，設得更低時以 10 秒計。

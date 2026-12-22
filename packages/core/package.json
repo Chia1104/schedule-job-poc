@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude '**/*.int.test.ts'",
@@ -14,9 +16,11 @@
     "@platformatic/kafka": "^2.23.0",
     "@poc/contracts": "workspace:*",
     "amqplib": "^2.4.4",
+    "bullmq": "^6.9.0",
     "croner": "^11.2.0",
     "ioredis": "^6.2.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "pg-boss": "^12.43.0"
   },
   "devDependencies": {
     "@types/node": "catalog:",

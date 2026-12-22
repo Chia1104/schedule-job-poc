@@ -24,7 +24,7 @@ interface DockerStats {
 /** 這組架構實際用到的容器 */
 export function infraComponents({ dispatcher, queue }: PipelineConfig): Component[] {
   const used = new Set<Component>(['postgres']);
-  if (dispatcher.strategy === 'redis-zset' || queue.kind === 'redis-streams') used.add('redis');
+  if (dispatcher.strategy === 'redis-zset' || queue.kind === 'redis-streams' || queue.kind === 'bullmq') used.add('redis');
   if (queue.kind === 'rabbitmq' || queue.kind === 'kafka' || queue.kind === 'sqs') used.add(queue.kind);
   return [...used];
 }

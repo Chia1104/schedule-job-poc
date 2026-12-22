@@ -131,7 +131,7 @@ export class RunsRepository {
 
   /** 清掉前一輪留下的 dead tuples，讓每一輪的起點相同 */
   async vacuum(): Promise<void> {
-    await this.pool.query('VACUUM (ANALYZE) schedules, executions, queue_messages');
+    await this.pool.query('VACUUM (ANALYZE)');
   }
 
   async countExecutions(scope: string): Promise<number> {

@@ -6,8 +6,10 @@ const factories: Record<QueueKind, (options: BrokerOptions) => Promise<Broker>> 
   rabbitmq: async (o) => (await import('./rabbitmq.ts')).createRabbitmqBroker(o),
   kafka: async (o) => (await import('./kafka.ts')).createKafkaBroker(o),
   'redis-streams': async (o) => (await import('./redis-streams.ts')).createRedisStreamsBroker(o),
+  bullmq: async (o) => (await import('./bullmq.ts')).createBullmqBroker(o),
   sqs: async (o) => (await import('./sqs.ts')).createSqsBroker(o),
   postgres: async (o) => (await import('./postgres.ts')).createPostgresBroker(o),
+  'pg-boss': async (o) => (await import('./pg-boss.ts')).createPgBossBroker(o),
 };
 
 export function createBroker({ queueName, pipeline }: Pick<ProcessConfig, 'queueName' | 'pipeline'>): Promise<Broker> {

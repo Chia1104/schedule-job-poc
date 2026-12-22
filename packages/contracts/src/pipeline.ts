@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const DISPATCH_STRATEGIES = ['pg-poll', 'redis-zset', 'pg-lookahead'] as const;
-export const QUEUE_KINDS = ['rabbitmq', 'kafka', 'redis-streams', 'sqs', 'postgres'] as const;
+export const QUEUE_KINDS = ['rabbitmq', 'kafka', 'redis-streams', 'bullmq', 'sqs', 'postgres', 'pg-boss'] as const;
 export const SCALING_MODES = ['queue-depth', 'cpu', 'fixed'] as const;
 
 export type DispatchStrategyKind = (typeof DISPATCH_STRATEGIES)[number];
@@ -70,16 +70,20 @@ export const QUEUE_LABEL = {
   rabbitmq: 'RabbitMQ',
   kafka: 'Kafka',
   'redis-streams': 'Redis Streams',
+  bullmq: 'BullMQ',
   sqs: 'SQS (ElasticMQ)',
   postgres: 'Postgres 佇列',
+  'pg-boss': 'pg-boss',
 } as const satisfies Record<QueueKind, string>;
 
 export const QUEUE_NOTE = {
   rabbitmq: '推送模式加 publisher confirm，Worker 斷線時立即重送。',
   kafka: '分區日誌，有效 Worker 數不超過分區數，擴縮容會觸發 rebalance。',
   'redis-streams': 'Consumer group，未確認的訊息逾時後由其他 Worker 認領。',
+  bullmq: 'Redis 上的 Job 函式庫，內建重試、延遲與優先序，執行中自動續約。',
   sqs: '本機用 ElasticMQ 模擬，每批最多 10 筆。延遲數字不代表 AWS。',
-  postgres: '同一個資料庫兼任佇列，作為不加新元件的對照組。',
+  postgres: '自己寫的一張表加 SKIP LOCKED，作為不加新元件的對照組。',
+  'pg-boss': 'Postgres 上的 Job 函式庫，用 NOTIFY 喚醒並保留完成紀錄。失聯判定最短 10 秒。',
 } as const satisfies Record<QueueKind, string>;
 
 export const SCALING_LABEL = {
