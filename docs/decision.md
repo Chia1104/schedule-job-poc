@@ -19,15 +19,15 @@ RabbitMQ 在 Azure 沒有第一方託管服務，所以部署時還要從下面�
 
 | 做法 | 好處 | 代價 | 測過嗎 |
 |---|---|---|---|
-| 在 AKS 上自己架 RabbitMQ | 和測試結果最接近 | 叢集、升級、備份都要自己管 | 單節點測過 |
+| **在 AKS 上自己架 RabbitMQ** | 和業務資料庫隔離，流量成長有餘裕，斷線立即重送 | 叢集、升級、備份都要自己管 | 單節點完整測過；三節點 quorum queue 測過效能 |
 | **Service Bus** | 託管，有死信佇列、去重和延遲投遞 | 要寫 adapter，效能未知 | **沒有**，目前決定先不做 |
-| **pg-boss** | 只要 Postgres，不多一個服務 | 量大時較慢（3 萬筆 11.1 秒），尖峰會和業務資料搶同一個資料庫 | 本機與 Kubernetes 都測過 |
+| **pg-boss** | 只要 Postgres，不多一個服務，可以和業務資料同一筆交易 | 佇列負載落在業務資料庫：同樣流量下 Postgres CPU 約為 RabbitMQ 的 2–4 倍，並行高時更多 | 本機與 Kubernetes 都測過 |
 
 建議的判斷方式：
 
-- **尖峰在一萬筆上下、想先上線**：用 pg-boss。不必多維護一個服務，本機和 Kubernetes 也都測過（1 萬筆約 4 秒清空）。
-- **尖峰更大，或資料庫已經吃緊**：用 Service Bus，但要先補測整點突發和 Worker 當機。
-- **團隊已經在維運 RabbitMQ**：直接沿用。
+- **用 RabbitMQ**：佇列會給多個系統共用、尖峰會超過一萬筆、資料庫已經吃緊，或 Job 都是慢 API 而需要很高的並行。
+- **用 pg-boss**：只有單一系統使用、尖峰在幾千筆以內，而且沒有人能維運 RabbitMQ。要依[取件方式](benchmarks.md#pg-boss-的取件方式)調整設定，否則流量很小也會吃掉近一個核心。
+- **用 Service Bus**：想要隔離又不想自己維運，但要先寫 adapter 並補測。
 
 三者共用同一個 `Broker` 介面，之後要換，派發層和執行層都不用改。
 
@@ -56,7 +56,7 @@ RabbitMQ 在 Azure 沒有第一方託管服務，所以部署時還要從下面�
 
 **可靠度**
 
-- 業務端做好冪等，可以用（排程、到期時間、序號）當冪等鍵。
+- 業務端做好冪等。當機時做到一半的呼叫一定會重做，可以用（排程、到期時間、序號）當冪等鍵。
 - `terminationGracePeriodSeconds` 設得比最長的 Job 還久，否則每次部署都會讓它從頭來過。
 - 不能等的 Job 放在獨立的佇列，不要和整點批次排在一起。
 
@@ -64,7 +64,8 @@ RabbitMQ 在 Azure 沒有第一方託管服務，所以部署時還要從下面�
 
 | 用到 | 注意 |
 |---|---|
-| pg-boss | 開 `partition: true`、批次取件；LISTEN/NOTIFY 要直連 5432，不能走 6432 的 PgBouncer transaction 模式；完成紀錄會佔空間 |
+| RabbitMQ | 用三節點 quorum queue；預設 30 分鐘沒有確認就會斷開，更長的 Job 要調整 `consumer_timeout` |
+| pg-boss | 開 `partition: true`；HTTP 呼叫一次取 1 筆，並行高時不要開 NOTIFY；LISTEN/NOTIFY 要直連 5432，不能走 6432 的 PgBouncer transaction 模式；完成紀錄會佔空間 |
 | BullMQ、Redis Streams | Azure Managed Redis 預設是叢集：BullMQ 的 prefix 要改成 `{…}` hash tag，淘汰政策要是 `noeviction` |
 | Kafka | Event Hubs 的 Kafka 端點要 Standard 以上；本專案用新版 consumer 協定（KIP-848），官方文件沒有寫明支援，需實測 |
 | Service Bus | 模擬器最多 10 個連線、不保存資料，只夠驗證功能，效能要用真的 namespace 測 |
