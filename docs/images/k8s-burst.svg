@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 372" role="img" aria-label="RabbitMQ 清空 2,000 個 Job 的時間：KEDA 預設 19.8 秒、從 0 開始 22.9 秒、放寬擴容速度 15.8 秒、整點前預先擴容 4.5 秒、supervisor 對照 5.2 秒" font-family="system-ui, -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif">
+  <rect width="900" height="372" rx="8" fill="#ffffff"/>
+  <text x="24" y="36" font-size="18" font-weight="600" fill="#152a2f">等擴容占了大半時間，預先擴容就沒有這一段</text>
+  <text x="24" y="58" font-size="13" fill="#53666b">RabbitMQ 清空 2,000 個 Job 的秒數（每個等待 400 ms，最多 10 個 Worker，第二次測量）</text>
+  <g font-size="13" fill="#53666b">
+    <rect x="24" y="76" width="12" height="12" rx="2" fill="#a9b6b9"/><text x="42" y="87">到期後，還沒有新的 Worker</text>
+    <rect x="240" y="76" width="12" height="12" rx="2" fill="#2a78d6"/><text x="258" y="87">開始擴容後</text>
+  </g>
+  <g stroke="#dde5e6" stroke-width="1">
+    <line x1="210" y1="104" x2="210" y2="334" stroke="#8a999d"/><line x1="334" y1="104" x2="334" y2="334"/><line x1="458" y1="104" x2="458" y2="334"/><line x1="582" y1="104" x2="582" y2="334"/><line x1="706" y1="104" x2="706" y2="334"/><line x1="830" y1="104" x2="830" y2="334"/>
+  </g>
+  <g font-size="12" fill="#53666b" text-anchor="middle">
+    <text x="210" y="354">0 s</text><text x="334" y="354">5 s</text><text x="458" y="354">10 s</text><text x="582" y="354">15 s</text><text x="706" y="354">20 s</text><text x="830" y="354">25 s</text>
+  </g>
+  <g font-size="14" fill="#152a2f" text-anchor="end">
+    <text x="198" y="131">平時縮到 0</text><text x="198" y="177">KEDA 預設，常駐 1 個</text><text x="198" y="223">放寬 HPA 擴容速度</text><text x="198" y="269" font-weight="600">整點前預先擴容</text><text x="198" y="315" fill="#53666b">supervisor（對照）</text>
+  </g>
+  <!-- 1 秒 = 24.8 px -->
+  <g fill="#a9b6b9">
+    <rect x="210" y="116" width="296.6" height="22"/><rect x="210" y="162" width="296.6" height="22"/><rect x="210" y="208" width="296.6" height="22"/><rect x="210" y="300" width="22.8" height="22"/>
+  </g>
+  <g fill="#2a78d6">
+    <path d="M509.6 116h264.3a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-264.3z"/>
+    <path d="M509.6 162h187.4a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-187.4z"/>
+    <path d="M509.6 208h88.2a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-88.2z"/>
+    <path d="M210 254h107.6a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-107.6z"/>
+    <path d="M234.8 300h100.2a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-100.2z"/>
+  </g>
+  <g font-size="14" font-weight="600" fill="#152a2f">
+    <text x="786" y="132">22.9 s</text><text x="709" y="178">19.8 s</text><text x="610" y="224">15.8 s</text><text x="330" y="270">4.5 s</text><text x="347" y="316">5.2 s</text>
+  </g>
+</svg>
