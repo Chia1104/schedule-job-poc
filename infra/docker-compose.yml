@@ -1,0 +1,94 @@
+name: schedule-poc
+
+# 每個服務都給相同的 CPU 上限，讓不同架構的比較站在同一條線上。
+x-limits: &limits
+  cpus: 2
+  restart: unless-stopped
+
+# 只在啟動期檢查。rabbitmq-diagnostics 與 kafka-topics 每次都會啟動一個 VM，
+# 持續執行會把這些 CPU 算進佇列服務的用量。
+x-startup: &startup
+  interval: 24h
+  timeout: 10s
+  retries: 3
+  start_period: 90s
+  start_interval: 2s
+
+services:
+  postgres:
+    <<: *limits
+    image: postgres:18-alpine
+    mem_limit: 1g
+    command: >
+      postgres -c shared_buffers=256MB -c max_connections=300
+      -c wal_compression=on -c max_wal_size=2GB
+    environment:
+      POSTGRES_USER: poc
+      POSTGRES_PASSWORD: poc
+      POSTGRES_DB: poc
+    ports: ['127.0.0.1:25432:5432']
+    volumes: ['pg:/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U poc -h 127.0.0.1']
+      <<: *startup
+
+  redis:
+    <<: *limits
+    image: redis:8.4-alpine
+    mem_limit: 512m
+    command: redis-server --appendonly yes --appendfsync everysec
+    ports: ['127.0.0.1:26379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      <<: *startup
+
+  rabbitmq:
+    <<: *limits
+    image: rabbitmq:4.2-management-alpine
+    mem_limit: 1g
+    environment:
+      RABBITMQ_DEFAULT_USER: poc
+      RABBITMQ_DEFAULT_PASS: poc
+    ports: ['127.0.0.1:25673:5672', '127.0.0.1:25674:15672']
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
+      <<: *startup
+
+  kafka:
+    <<: *limits
+    image: apache/kafka:4.1.1
+    mem_limit: 1536m
+    environment:
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://127.0.0.1:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      # 新版 consumer group 協定的心跳與失聯判定由 broker 決定；預設下限 45 秒對本機實驗太長
+      KAFKA_GROUP_CONSUMER_HEARTBEAT_INTERVAL_MS: 1000
+      KAFKA_GROUP_CONSUMER_MIN_HEARTBEAT_INTERVAL_MS: 500
+      KAFKA_GROUP_CONSUMER_MIN_SESSION_TIMEOUT_MS: 6000
+      KAFKA_GROUP_CONSUMER_MAX_SESSION_TIMEOUT_MS: 600000
+    ports: ['127.0.0.1:29092:29092']
+    healthcheck:
+      test: ['CMD-SHELL', '/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null']
+      <<: *startup
+
+  # SQS 相容的本地替身。行為（可見性逾時、每批 10 筆）與 SQS 一致，延遲與吞吐量則不代表 AWS。
+  sqs:
+    <<: *limits
+    image: softwaremill/elasticmq-native:latest
+    mem_limit: 512m
+    ports: ['127.0.0.1:29324:9324']
+
+volumes:
+  pg:

@@ -1,0 +1,137 @@
+# 排程調度 PoC
+
+把「排程與派發」「訊息佇列」「執行」拆成三層，每一層都有幾種可以替換的實作。從前端調整架構、流量與參數，用同一把尺比較速度、準點程度、用量，以及當機時的表現。
+
+## 啟動
+
+需要 Node 24.6 以上、pnpm、Docker（記憶體至少 6 GB）。
+
+```bash
+pnpm install
+pnpm infra:up     # Postgres、Redis、RabbitMQ、Kafka、ElasticMQ
+pnpm dev          # 前端 http://127.0.0.1:5273，API http://127.0.0.1:4100
+```
+
+- **排程**頁：編輯 cron、固定間隔或單次排程，選一組架構讓它真的跑起來。運轉中也能改。
+- **實驗**頁：選情境、勾選要比較的架構，依序執行並比較。
+
+不開瀏覽器也能跑，結果同樣會出現在實驗頁：
+
+```bash
+pnpm bench --scenario=slow-io --queues=rabbitmq --scaling=queue-depth,cpu
+```
+
+其他指令：`pnpm test`（單元測試）、`pnpm test:integration`（五種佇列對真實服務跑同一組測試）、`pnpm infra:down`（停止）、`pnpm infra:reset`（連資料一起刪除）。
+
+## 架構
+
+```
+apps/web         React SPA。src/ui 是加上 Tailwind 樣式的 ui-sdk 元件，頁面只負責組合
+apps/api         Nest：排程 CRUD、實驗執行器、supervisor（啟動行程、擴縮容、量測）
+apps/dispatcher  派發層，獨立行程，1–6 個節點
+apps/worker      執行層，獨立行程，1–24 個
+packages/core       佇列 adapter、資料庫、下次觸發時間
+packages/contracts  前後端共用的 zod schema、預設值、情境
+```
+
+`apps/api` 裡的 supervisor 扮演正式環境中 Kubernetes 加 KEDA 的角色：派發節點與 Worker 都是真正的 OS 行程，擴容時會付出真實的啟動成本，故障注入也是真的 `SIGKILL`。
+
+### 派發層
+
+| 策略 | 做法 | 取捨 |
+|---|---|---|
+| PG 輪詢 | 每個節點用 `FOR UPDATE SKIP LOCKED` 搶一批到期排程 | 元件最少、多節點同時工作；精度受掃描間隔限制 |
+| Redis 時間索引 | 到期時間放 ZSET，Lua 原子認領，Postgres 是真實來源 | 掃描不打資料庫；多一份需要同步的副本 |
+| PG 預載 | advisory lock 選出 leader，提前載入記憶體、準點發射 | 最準時；只有一個節點在派發 |
+
+### 佇列層
+
+RabbitMQ、Kafka、Redis Streams、SQS（以 ElasticMQ 模擬）、Postgres 佇列（不加新元件的對照組）。全部實作 [`Broker`](packages/core/src/brokers/types.ts) 這個介面，要加新的佇列只需要再寫一個 adapter。
+
+### 執行層
+
+| 擴展依據 | 規則 |
+|---|---|
+| 佇列深度 | `ceil(深度 / 每個 Worker 的目標深度)` |
+| CPU | `ceil(目前數量 × 平均 CPU / 目標 CPU)`，與 HPA 相同 |
+| 固定 | 不擴縮容 |
+
+擴容立即生效；縮容要等冷卻時間內的建議都低於現況。
+
+### 交付保證
+
+至少一次，加上冪等寫入：
+
+- 派發端先寫佇列、佇列確認後才推進下次時間。中途當機會重送，不會漏掉。
+- Worker 先寫入結果、成功後才確認訊息。
+- `executions` 的主鍵是（排程、到期時間、序號），重送只留一筆，並累計次數，也就是結果裡的「重複」。重複代表業務邏輯真的多跑了一次，所以業務端仍需要自己的冪等設計。
+- 錯過的觸發不逐一補跑：恢復後補一次，再從當下計算下一次。
+
+## 量測方式
+
+- 一次只跑一組。每輪之前先 `VACUUM`，等 Worker 和派發節點就緒才開始計時。
+- CPU 是累計值的差：Node 行程取自 `process.cpuUsage()`，容器取自 Docker API。API 本身不計入。
+- 每個容器限制 2 核心。healthcheck 只在啟動期執行，否則 RabbitMQ 與 Kafka 的檢查指令會一直啟動 VM，把 CPU 算進佇列。
+- 「Worker 秒」是每個 Worker 存活時間的總和，最接近雲端帳單。
+
+## 本機結果
+
+Apple Silicon 12 核心，2026-12-22，預設參數（每個 Worker 並行 20、最多 12 個 Worker）。除了 5,000 筆突發是三次的中位數，其餘都是單次結果。
+
+### 擴展依據：差距最大的一項
+
+2,000 個 Job 同時到期，每個等待 400 ms（RabbitMQ、PG 輪詢）：
+
+| 依據 | 清空 | Worker 峰值 | Worker 秒 |
+|---|---|---|---|
+| 佇列深度 | **5.2 s** | 10 | 46.9 |
+| CPU | 41.1 s | 1 | 41.3 |
+
+Job 都在等 I/O，CPU 很低，所以依 CPU 擴展從頭到尾沒有擴容。兩者付出的 Worker 秒相近，等待時間卻差 8 倍。換成 CPU 密集的 Job（3,000 個，約 10 ms），差距縮小為 3.8 s 對 6.0 s。
+
+### 派發策略：影響準點程度
+
+15 秒內平均到期 3,000 個 Job（RabbitMQ）：
+
+| 策略 | 派發 p99 | 端到端 p50 | PG 交易 |
+|---|---|---|---|
+| PG 輪詢（200 ms） | 216 ms | 164 ms | 975 |
+| Redis 時間索引（200 ms） | 217 ms | 164 ms | 954 |
+| PG 預載 | **1 ms** | **31 ms** | 5,834 |
+
+輪詢的延遲上限就是掃描間隔。預載幾乎準點，代價是到期時間分散時無法合併寫入，交易數約 6 倍。Redis 時間索引在這個規模沒有優勢，因為瓶頸是掃描間隔，不是查詢。
+
+派發節點被強制終止時，三種策略都沒有遺失，派發 p99 維持在 205–220 ms。
+
+### 佇列：整點突發
+
+| 佇列 | 5,000 個：清空 | 30,000 個：清空 | CPU/Job（30,000） | PG 交易（30,000） | 重複 |
+|---|---|---|---|---|---|
+| RabbitMQ | 2.1 s | 7.7 s | 0.67 ms | 22,565 | 0 |
+| Redis Streams | 2.1 s | 7.4 s | 0.61 ms | 23,150 | 0 |
+| Postgres 佇列 | 2.2 s | 8.3 s | 0.88 ms | 59,772 | 0 |
+| SQS (ElasticMQ) | 2.3 s | 9.2 s | 1.88 ms | 16,128 | 0 |
+| Kafka | 3.2 s | 8.9 s | 0.61 ms | 20,462 | 約 20 |
+
+在這個規模，瓶頸是 Worker 的總並行數，不是佇列。Kafka 每次擴容多花約 1 秒搬移分區，量越大占比越小。Postgres 佇列的速度跟得上，但資料庫交易數約 2.6 倍。
+
+### Worker 當機
+
+流量進行中 `SIGKILL` 一個 Worker（「失聯後重送」設為 10 秒）：
+
+| 佇列 | 端到端 p99 | 重複 | 遺失 |
+|---|---|---|---|
+| RabbitMQ | 2.3 s | 1 | 0 |
+| Redis Streams | 2.3 s | 0 | 0 |
+| Postgres 佇列 | 2.0 s | 0 | 0 |
+| Kafka | 13.0 s | 34 | 0 |
+
+RabbitMQ 靠斷線偵測，立即重送。其他佇列要等逾時，但只有當機 Worker 手上的約 20 個 Job 受影響。Kafka 不同：該 Worker 擁有的整個分區都停住，直到 session 逾時。
+
+## 解讀時的限制
+
+- 所有東西在同一台機器上，沒有網路延遲，也沒有多副本。Kafka 與 RabbitMQ 叢集的複寫成本不在數字裡。
+- SQS 是 ElasticMQ 模擬的。批次與可見性逾時的行為相同，延遲、吞吐量與費用都不代表 AWS。
+- Worker 啟動約需數百毫秒。換成 Pod 通常是數秒到數十秒，擴容的空窗會更明顯，可以調高「最少 Worker」觀察差異。
+- Kafka 使用 4.x 的新版 consumer group 協定（KIP-848）。「失聯後重送」對應它的 session timeout。
+- Redis Streams、SQS、Postgres 佇列的重送時限不會自動延長，Job 的執行時間要短於「失聯後重送」，否則會重複執行。RabbitMQ 靠連線、Kafka 靠心跳判斷，不受此限。

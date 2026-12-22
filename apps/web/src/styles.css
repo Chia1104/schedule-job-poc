@@ -1,0 +1,77 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --ground: #e8eeed;
+  --surface: #ffffff;
+  --wash: #dbe7e7;
+  --ink: #10272c;
+  --muted: #51666a;
+  --rule: #c9d5d4;
+  --edge: #74878a;
+  --rail: #0b5563;
+  --rail-ink: #ffffff;
+  --critical: #b3292a;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0d1b1f;
+    --surface: #14262b;
+    --wash: #1c343a;
+    --ink: #e4edec;
+    --muted: #9ab0b2;
+    --rule: #2b4147;
+    --edge: #6b8387;
+    --rail: #6cc0cc;
+    --rail-ink: #0a1a1e;
+    --critical: #f08a86;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+  }
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-wash: var(--wash);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-edge: var(--edge);
+  --color-rail: var(--rail);
+  --color-rail-ink: var(--rail-ink);
+  --color-critical: var(--critical);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
+
+  --font-sans: 'Barlow', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  --font-condensed: 'Barlow Semi Condensed', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.55;
+}
+
+@layer base {
+  body {
+    @apply bg-ground font-sans text-base text-ink tabular-nums;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-rail;
+  }
+}
+
+@custom-variant entering (&[data-starting-style]);
+@custom-variant leaving (&[data-ending-style]);

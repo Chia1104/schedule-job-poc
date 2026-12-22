@@ -1,0 +1,16 @@
+packages:
+  - apps/*
+  - packages/*
+
+catalog:
+  '@types/node': ^26.0.0
+  typescript: ^6.0.0
+  vitest: ^5.1.2
+  zod: ^4.6.7
+
+minimumReleaseAgeExclude:
+  - '@aws-sdk/client-sqs@3.1195.0'
+  - '@nestjs/common@12.7.5'
+  - '@nestjs/core@12.7.5'
+  - '@nestjs/platform-express@12.7.5'
+  - '@vitejs/plugin-react@6.4.0'
