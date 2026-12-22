@@ -16,7 +16,7 @@ const TOP = 8;
 const AXIS = 22;
 
 export function TimeSeries({
-  title, times, series, format, height = 150, step = false, area = false, maxTime,
+  title, times, series, format, height = 150, integer = false, step = false, area = false, maxTime,
 }: {
   title: string;
   /** 每個取樣點的毫秒數，由小到大 */
@@ -24,6 +24,8 @@ export function TimeSeries({
   series: Series[];
   format: (n: number) => string;
   height?: number;
+  /** 數值是個數，刻度不出現小數 */
+  integer?: boolean;
   step?: boolean;
   area?: boolean;
   maxTime?: number;
@@ -34,7 +36,7 @@ export function TimeSeries({
   const to = Math.max(maxTime ?? 0, times.at(-1) ?? 0, from + 1000);
   const plotWidth = Math.max(1, width - LEFT - RIGHT);
   const bottom = height - AXIS;
-  const yTicks = niceTicks(Math.max(0, ...series.flatMap((s) => s.values)), 3);
+  const yTicks = niceTicks(Math.max(0, ...series.flatMap((s) => s.values)), 3, integer ? 1 : 0);
   const top = yTicks.at(-1)!;
   const x = (t: number) => LEFT + ((t - from) / (to - from)) * plotWidth;
   const y = (v: number) => bottom - (v / top) * (bottom - TOP);

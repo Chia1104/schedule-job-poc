@@ -12,9 +12,9 @@ export function RunCharts({ run, maxTime }: { run: Run; maxTime?: number }) {
   const groups = COMPONENT_GROUPS.filter((g) => timeline.some((s) => g.members.some((m) => s.cpu[m] !== undefined)));
   return (
     <div className="grid items-end gap-8 rounded-lg bg-surface px-6 py-5 lg:grid-cols-3">
-      <TimeSeries title="佇列深度" times={times} maxTime={maxTime} format={int} area
+      <TimeSeries title="佇列深度" times={times} maxTime={maxTime} format={int} integer area
         series={[{ label: '未完成的 Job', color: SERIES[0], values: timeline.map((s) => s.depth) }]} />
-      <TimeSeries title="Worker 數" times={times} maxTime={maxTime} format={int} step
+      <TimeSeries title="Worker 數" times={times} maxTime={maxTime} format={int} integer step
         series={[
           { label: '已就緒', color: SERIES[0], values: timeline.map((s) => s.workers) },
           { label: '目標', color: SERIES[1], values: timeline.map((s) => s.desired) },
